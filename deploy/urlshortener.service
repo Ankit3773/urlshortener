@@ -1,0 +1,37 @@
+# systemd unit for the URL Shortener.
+# Install to: /etc/systemd/system/urlshortener.service
+# Then: sudo systemctl daemon-reload && sudo systemctl enable --now urlshortener
+[Unit]
+Description=URL Shortener (Spring Boot)
+# Start only after the network is up and our datastores are available.
+After=network.target postgresql.service redis-server.service
+Wants=postgresql.service redis-server.service
+
+[Service]
+Type=simple
+# Run as a dedicated unprivileged user, never root.
+User=urlshortener
+Group=urlshortener
+
+# All secrets/config live here (DB password, JWT secret, etc). 0600, owned by the
+# service user. This file is the ONLY place credentials exist on the box.
+EnvironmentFile=/etc/urlshortener/urlshortener.env
+
+# The fat jar built by `mvn package`. java is resolved from PATH (Temurin/Corretto 17).
+ExecStart=/usr/bin/java -jar /opt/urlshortener/urlshortener.jar
+
+# Spring Boot exits with 143 (128+SIGTERM) on a clean `systemctl stop` — treat as success.
+SuccessExitStatus=143
+
+# Auto-restart on crash, with a small backoff so a crash loop doesn't hammer the box.
+Restart=on-failure
+RestartSec=5
+
+# --- basic hardening ---
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

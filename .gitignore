@@ -1,0 +1,28 @@
+# Maven build output
+target/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.project
+.classpath
+.settings/
+
+# OS
+.DS_Store
+
+# Local secrets / env overrides (never commit credentials)
+*.env
+application-local.yml
+
+# SSH / private keys — NEVER commit (EC2 access key lives here)
+*.pem
+*.key
+id_rsa
+id_ed25519
+
+# Personal interview-prep notes — kept local, not published
+INTERVIEW_CHEATSHEET.*
+INTERVIEW_PREP.*
+INTERVIEW_PRACTICE_50Q.*

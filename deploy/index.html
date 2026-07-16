@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>URL Shortener</title>
+<style>
+  :root{
+    --bg:#0d1117; --card:#161b22; --line:#30363d; --text:#e6edf3;
+    --muted:#8b949e; --accent:#3b82f6; --accent2:#2563eb; --ok:#2ea043; --err:#f85149;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    line-height:1.5;padding:32px 16px;}
+  .wrap{max-width:720px;margin:0 auto;}
+  h1{font-size:28px;margin:0 0 4px;}
+  .sub{color:var(--muted);margin:0 0 24px;font-size:14px;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:18px;}
+  .card h2{font-size:15px;margin:0 0 14px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;}
+  label{display:block;font-size:13px;color:var(--muted);margin:0 0 6px;}
+  input{width:100%;background:#0d1117;border:1px solid var(--line);border-radius:8px;color:var(--text);
+    padding:10px 12px;font-size:15px;margin-bottom:12px;}
+  input:focus{outline:none;border-color:var(--accent);}
+  button{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 16px;font-size:15px;
+    font-weight:600;cursor:pointer;}
+  button:hover{background:var(--accent2);}
+  button:disabled{opacity:.5;cursor:not-allowed;}
+  .row{display:flex;gap:10px;align-items:flex-end;}
+  .row > div{flex:1;}
+  .status{font-size:13px;margin-top:8px;min-height:18px;}
+  .status.ok{color:var(--ok);} .status.err{color:var(--err);}
+  .muted{color:var(--muted);}
+  .result{background:#0d1117;border:1px solid var(--line);border-radius:8px;padding:12px 14px;margin-top:10px;
+    display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;}
+  .result a{color:var(--accent);text-decoration:none;font-weight:600;font-size:16px;word-break:break-all;}
+  .result a:hover{text-decoration:underline;}
+  .result .orig{color:var(--muted);font-size:12px;word-break:break-all;}
+  .pill{background:#21262d;border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;color:var(--muted);white-space:nowrap;}
+  .hint{font-size:12px;color:var(--muted);}
+  .hide{display:none;}
+  code{background:#21262d;padding:1px 6px;border-radius:5px;font-size:13px;}
+  .arch{font-size:12px;color:var(--muted);border-top:1px solid var(--line);margin-top:14px;padding-top:12px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🔗 URL Shortener</h1>
+  <p class="sub">Turn a long link into a short one. Spring Boot + PostgreSQL + Redis, running live on AWS EC2.</p>
+
+  <!-- Step 1: sign in -->
+  <div class="card" id="authCard">
+    <h2>Step 1 — sign in</h2>
+    <p class="hint">Pick any username and password (min 6 chars). New name = new account; existing name = log in.</p>
+    <div class="row">
+      <div>
+        <label>Username</label>
+        <input id="username" placeholder="e.g. ankit" autocomplete="off">
+      </div>
+      <div>
+        <label>Password</label>
+        <input id="password" type="password" placeholder="min 6 characters">
+      </div>
+      <div style="flex:0 0 auto;margin-bottom:12px;">
+        <button id="authBtn">Sign in / Sign up</button>
+      </div>
+    </div>
+    <div class="status" id="authStatus"></div>
+  </div>
+
+  <!-- Step 2: shorten -->
+  <div class="card" id="shortenCard">
+    <h2>Step 2 — shorten a URL</h2>
+    <label>Long URL</label>
+    <div class="row">
+      <div><input id="longUrl" placeholder="https://example.com/some/very/long/path" disabled></div>
+      <div style="flex:0 0 auto;margin-bottom:12px;">
+        <button id="shortenBtn" disabled>Shorten</button>
+      </div>
+    </div>
+    <div class="status muted" id="shortenStatus">Sign in first to enable this.</div>
+    <div id="results"></div>
+  </div>
+
+  <div class="card">
+    <h2>What's happening under the hood</h2>
+    <p class="hint" style="margin:0">Every link you create is stored in <b>PostgreSQL</b> (the source of truth). When someone
+    opens a short link, the lookup is served from a <b>Redis</b> cache (so it's fast), each click is counted in Redis and
+    folded into Postgres in the background, and creation is rate-limited per user — all via a JWT-secured REST API.</p>
+    <div class="arch">API: <code>POST /api/auth/register</code> · <code>POST /api/auth/login</code> ·
+      <code>POST /api/urls</code> · <code>GET /{shortCode}</code> → 302 · <code>GET /api/urls/{shortCode}/stats</code></div>
+  </div>
+</div>
+
+<script>
+  let token = localStorage.getItem('us_token') || null;
+  let user  = localStorage.getItem('us_user')  || null;
+
+  const $ = id => document.getElementById(id);
+  const authStatus = $('authStatus');
+  const shortenStatus = $('shortenStatus');
+
+  function setSignedIn(name){
+    user = name;
+    authStatus.className = 'status ok';
+    authStatus.textContent = '✓ Signed in as ' + name;
+    $('longUrl').disabled = false;
+    $('shortenBtn').disabled = false;
+    shortenStatus.className = 'status muted';
+    shortenStatus.textContent = '';
+  }
+
+  if (token && user) setSignedIn(user);
+
+  async function auth(){
+    const u = $('username').value.trim();
+    const p = $('password').value;
+    if(!u || p.length < 6){ authStatus.className='status err'; authStatus.textContent='Enter a username and a password of at least 6 characters.'; return; }
+    authStatus.className='status muted'; authStatus.textContent='Working…';
+    try{
+      // try login first
+      let r = await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})});
+      if(r.status === 401){
+        // register, then login
+        const reg = await fetch('/api/auth/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})});
+        if(!reg.ok){ const e=await reg.json().catch(()=>({})); throw new Error(e.detail||('Register failed ('+reg.status+')')); }
+        r = await fetch('/api/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:u,password:p})});
+      }
+      if(!r.ok){ const e=await r.json().catch(()=>({})); throw new Error(e.detail||('Login failed ('+r.status+')')); }
+      const data = await r.json();
+      token = data.token;
+      localStorage.setItem('us_token', token);
+      localStorage.setItem('us_user', u);
+      setSignedIn(u);
+    }catch(err){ authStatus.className='status err'; authStatus.textContent = err.message; }
+  }
+
+  async function shorten(){
+    const url = $('longUrl').value.trim();
+    if(!url){ shortenStatus.className='status err'; shortenStatus.textContent='Paste a URL first.'; return; }
+    shortenStatus.className='status muted'; shortenStatus.textContent='Creating…';
+    try{
+      const r = await fetch('/api/urls',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify({originalUrl:url})});
+      if(r.status===429){ shortenStatus.className='status err'; shortenStatus.textContent='Rate limit hit (max 10/hour per user). Try again later.'; return; }
+      if(r.status===401){ shortenStatus.className='status err'; shortenStatus.textContent='Session expired — sign in again.'; return; }
+      if(!r.ok){ const e=await r.json().catch(()=>({})); shortenStatus.className='status err'; shortenStatus.textContent=e.detail||('Failed ('+r.status+')'); return; }
+      const data = await r.json();
+      shortenStatus.textContent='';
+      addResult(data);
+      $('longUrl').value='';
+    }catch(err){ shortenStatus.className='status err'; shortenStatus.textContent=err.message; }
+  }
+
+  function addResult(d){
+    const div = document.createElement('div');
+    div.className='result';
+    div.innerHTML =
+      '<div style="min-width:0">'+
+        '<a href="'+d.shortUrl+'" target="_blank" rel="noopener">'+d.shortUrl+'</a>'+
+        '<div class="orig">→ '+d.originalUrl+'</div>'+
+      '</div>'+
+      '<span class="pill" data-code="'+d.shortCode+'">0 clicks · refresh</span>';
+    const pill = div.querySelector('.pill');
+    pill.style.cursor='pointer';
+    pill.onclick = async ()=>{
+      try{
+        const r = await fetch('/api/urls/'+d.shortCode+'/stats',{headers:{'Authorization':'Bearer '+token}});
+        if(r.ok){ const s=await r.json(); pill.textContent = s.totalClicks + ' clicks · refresh'; }
+      }catch(e){}
+    };
+    $('results').prepend(div);
+  }
+
+  $('authBtn').onclick = auth;
+  $('shortenBtn').onclick = shorten;
+  $('password').addEventListener('keydown', e=>{ if(e.key==='Enter') auth(); });
+  $('longUrl').addEventListener('keydown', e=>{ if(e.key==='Enter') shorten(); });
+</script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+# Production overrides. Activated with SPRING_PROFILES_ACTIVE=prod (the systemd unit
+# sets this). Spring loads application.yml FIRST and then merges this on top, so we
+# only repeat the keys that must change for a real server.
+spring:
+  jpa:
+    hibernate:
+      # NEVER let Hibernate alter a production schema. 'validate' only checks that the
+      # tables/columns the entities expect already exist, and fails fast otherwise.
+      # The schema is created once at deploy time (see DEPLOYMENT.md), then frozen.
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+  datasource:
+    # No dev fallback in prod: if the DB password env var is missing, fail to start
+    # rather than silently trying to connect with an empty password.
+    password: ${DB_PASSWORD}
+
+# The HS256 signing key MUST come from the environment in production. Dropping the
+# ':default' means the app refuses to boot without a real secret — you can never
+# accidentally ship the dev key.
+jwt:
+  secret: ${JWT_SECRET}
+
+server:
+  # We run behind Nginx (TLS terminates there). This tells Spring to trust the
+  # X-Forwarded-* headers Nginx sets, so request scheme/host are seen correctly.
+  forward-headers-strategy: framework
+
+management:
+  endpoint:
+    health:
+      # Don't expose the per-component (db/redis) breakdown to anonymous callers in
+      # prod — just UP/DOWN. Details would leak our internal topology.
+      show-details: when-authorized

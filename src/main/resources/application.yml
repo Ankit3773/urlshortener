@@ -1,0 +1,83 @@
+spring:
+  application:
+    name: urlshortener
+
+  # ---- PostgreSQL: the source of truth ----
+  datasource:
+    url: jdbc:postgresql://localhost:5432/urlshortener
+    # Externalised so the same build runs locally and on EC2.
+    # Defaults after ':' let it boot locally with no env vars set.
+    username: ${DB_USERNAME:ankitkumar}
+    password: ${DB_PASSWORD:}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    # Disable Open-Session-In-View. By default Spring keeps the Hibernate session
+    # open for the whole HTTP request (even during JSON rendering), which hides
+    # lazy-loading bugs and holds DB connections longer than needed. We force all
+    # DB access to happen inside service-layer transactions instead.
+    open-in-view: false
+    hibernate:
+      # DEV ONLY: auto-create/update tables from entities so Stage 2 tables appear.
+      # In production this becomes `validate` (or we use Flyway migrations) so the
+      # schema is never silently altered.
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+    # Log the SQL Hibernate runs, so we can *see* DB activity during learning.
+    show-sql: true
+
+  # ---- Redis: the one new thing ----
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # Fail Redis operations FAST. Lettuce's default command timeout is 60s, so if
+      # Redis goes down, every cached request would block ~60s before our
+      # CacheErrorHandler could fall back to Postgres — "graceful degradation" that
+      # takes a minute per request is useless. A sub-second timeout makes the
+      # fallback actually fast: a redirect fails over to Postgres in <1s. Redis
+      # normally answers in well under 1ms, so this never trips in healthy operation.
+      timeout: ${REDIS_TIMEOUT:500ms}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:500ms}
+
+# ---- Actuator health endpoint ----
+management:
+  endpoints:
+    web:
+      exposure:
+        # Only expose /actuator/health (and /info). Don't open everything publicly.
+        include: health,info
+  endpoint:
+    health:
+      # Show the per-component breakdown (db UP, redis UP) instead of just "UP".
+      show-details: always
+
+server:
+  port: 8080
+
+# ---- Application config ----
+app:
+  # Base used to build the full short URL in responses; becomes the HTTPS domain on EC2.
+  base-url: ${APP_BASE_URL:http://localhost:8080}
+  cache:
+    # How long a shortCode->originalUrl entry lives in Redis before it self-expires.
+    # A safety net even if an eviction is ever missed. 1h is a sane default for
+    # rarely-changing redirects; tune via env without a rebuild.
+    url-ttl: ${URL_CACHE_TTL:1h}
+  rate-limit:
+    # Per-user URL-creation quota: max-creations allowed per rolling 'window'.
+    max-creations: ${RATE_LIMIT_MAX:10}
+    window: ${RATE_LIMIT_WINDOW:1h}
+  analytics:
+    # How often the write-behind job folds Redis click deltas into Postgres.
+    # Short for demo/dev; production would use a longer interval to batch harder.
+    flush-interval-ms: ${ANALYTICS_FLUSH_MS:10000}
+
+# ---- JWT signing config ----
+jwt:
+  # HS256 needs a key >= 256 bits (32 bytes). Overridden by env var in prod.
+  secret: ${JWT_SECRET:dev-only-secret-change-me-this-must-be-at-least-32-bytes-long!!}
+  # Token lifetime in milliseconds (24h for dev convenience).
+  expiration-ms: ${JWT_EXPIRATION_MS:86400000}

@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>URL Shortener</title>
+<style>
+  /* ---------- Design tokens ---------- */
+  :root {
+    --bg: #f4f5fb;
+    --card: #ffffff;
+    --ink: #1f2333;
+    --muted: #6b7080;
+    --line: #e4e6ef;
+    --accent: #4f46e5;
+    --accent-dark: #4338ca;
+    --accent-soft: #eef0ff;
+    --ok: #15803d;
+    --ok-soft: #ecfdf3;
+    --err: #b91c1c;
+    --err-soft: #fef2f2;
+    --radius: 12px;
+  }
+  /* Dark theme: every color above is a variable, so overriding the
+     variables under body.dark re-skins the whole page. */
+  body.dark {
+    --bg: #10142a;
+    --card: #181d38;
+    --ink: #e7e9f5;
+    --muted: #9aa2ba;
+    --line: #2b3154;
+    --accent: #6d78f6;
+    --accent-dark: #a5b4fc;
+    --accent-soft: #232a52;
+    --ok: #4ade80;
+    --ok-soft: #12291c;
+    --err: #f87171;
+    --err-soft: #2f1616;
+  }
+  body.dark .btn-primary { color: #fff; }
+  body.dark .btn-primary:hover:not(:disabled) { background: #8891f8; }
+  body.dark .result { border-color: #3a4170; }
+  body.dark .btn-danger { border-color: #5c2b2b; }
+  body.dark #msg.ok { border-color: #1f4d31; }
+  body.dark #msg.err { border-color: #5c2b2b; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+  }
+
+  /* ---------- Layout ---------- */
+  .wrap { max-width: 720px; margin: 0 auto; padding: 24px 16px 64px; }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 0 20px;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; }
+  .logo .badge {
+    background: var(--accent); color: #fff; border-radius: 8px;
+    padding: 4px 8px; font-size: 14px;
+  }
+  .whoami { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
+  .whoami b { color: var(--ink); }
+  .head-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+
+  /* ---------- live health pills ---------- */
+  .health { display: flex; gap: 6px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px;
+    color: var(--muted); border: 1px solid var(--line); border-radius: 999px;
+    padding: 3px 9px; background: var(--card);
+  }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: #9ca3af; }
+  .dot.up { background: #22c55e; }
+  .dot.down { background: #ef4444; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 22px; margin-bottom: 18px; box-shadow: 0 1px 2px rgba(20, 24, 40, .04);
+  }
+  .card h2 { font-size: 16px; margin-bottom: 4px; }
+  .card .sub { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+
+  /* ---------- Forms ---------- */
+  label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 6px; }
+  input[type=text], input[type=password], input[type=url] {
+    width: 100%; padding: 10px 12px; font-size: 15px;
+    border: 1px solid var(--line); border-radius: 8px; outline: none;
+    background: var(--card); color: var(--ink);   /* follows the theme */
+    transition: border-color .15s;
+  }
+  input:focus { border-color: var(--accent); }
+  .row { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+  /* Password field with an inline show/hide toggle. */
+  .pw-wrap { position: relative; }
+  .pw-wrap input { padding-right: 62px; }
+  .pw-toggle {
+    position: absolute; right: 5px; top: 5px;
+    background: transparent; border: none; color: var(--muted);
+    font-size: 12px; font-weight: 600; padding: 6px 8px; cursor: pointer; width: auto;
+  }
+  .pw-toggle:hover { color: var(--accent); }
+
+  /* Small count badge next to a heading. */
+  .count {
+    display: none; background: var(--accent-soft); color: var(--accent-dark);
+    font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 9px; margin-left: 6px;
+  }
+
+  button {
+    padding: 10px 16px; font-size: 14px; font-weight: 600; border-radius: 8px;
+    border: 1px solid transparent; cursor: pointer; transition: background .15s;
+  }
+  button:disabled { opacity: .55; cursor: wait; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-dark); }
+  .btn-ghost { background: transparent; color: var(--accent); border-color: var(--accent); }
+  .btn-ghost:hover:not(:disabled) { background: var(--accent-soft); }
+  .btn-small { padding: 6px 10px; font-size: 12.5px; }
+  .btn-danger { background: transparent; color: var(--err); border-color: #f3c4c4; }
+  .btn-danger:hover:not(:disabled) { background: var(--err-soft); }
+
+  /* ---------- Message bar ---------- */
+  #msg {
+    display: none; position: relative; padding: 11px 36px 11px 14px; border-radius: 8px;
+    font-size: 14px; margin-bottom: 18px; border: 1px solid transparent;
+  }
+  #msg.ok  { display: block; background: var(--ok-soft); color: var(--ok);  border-color: #bbe5c8; }
+  #msg.err { display: block; background: var(--err-soft); color: var(--err); border-color: #f3c4c4; }
+  #msg-close {
+    position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+    background: transparent; border: none; color: inherit; font-size: 18px;
+    line-height: 1; padding: 2px 6px; cursor: pointer; opacity: .55; width: auto;
+  }
+  #msg-close:hover { opacity: 1; }
+
+  /* ---------- Result / link list ---------- */
+  .result {
+    display: none; margin-top: 16px; padding: 14px; border-radius: 8px;
+    background: var(--accent-soft); border: 1px solid #d9dcff;
+  }
+  .result a { color: var(--accent-dark); font-weight: 700; font-size: 16px; text-decoration: none; word-break: break-all; }
+  .result a:hover { text-decoration: underline; }
+  .result .orig { font-size: 12.5px; color: var(--muted); margin-top: 4px; word-break: break-all; }
+
+  ul.links { list-style: none; }
+  ul.links li {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+    padding: 12px 0; border-bottom: 1px solid var(--line);
+  }
+  ul.links li:last-child { border-bottom: none; }
+  .link-main { flex: 1; min-width: 220px; }
+  .link-main a { color: var(--accent-dark); font-weight: 600; text-decoration: none; }
+  .link-main a:hover { text-decoration: underline; }
+  .link-main .orig { font-size: 12px; color: var(--muted); word-break: break-all; margin-top: 2px; }
+  .link-main .meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .empty { color: var(--muted); font-size: 14px; padding: 6px 0; }
+
+  /* ---------- Stats panel ---------- */
+  #stats-panel { display: none; margin-top: 16px; }
+  .stat-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+  #btn-stat-refresh { margin-left: auto; }
+  .stat-num { font-size: 32px; font-weight: 800; color: var(--accent-dark); }
+  .stat-label { font-size: 13px; color: var(--muted); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  td.ua { color: var(--muted); word-break: break-all; }
+
+  .hidden { display: none !important; }
+  footer { text-align: center; font-size: 12px; color: var(--muted); margin-top: 28px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="logo"><span class="badge">URL</span> Shortener</div>
+    <div class="head-right">
+      <div class="health" id="health" title="Live from /actuator/health"></div>
+      <button class="btn-ghost btn-small" id="btn-theme" title="Toggle dark mode">🌙</button>
+      <div class="whoami hidden" id="whoami">
+        Signed in as <b id="whoami-name"></b>
+        <button class="btn-ghost btn-small" id="btn-logout">Log out</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="msg"><span id="msg-text"></span><button id="msg-close" title="Dismiss" aria-label="Dismiss">&times;</button></div>
+
+  <!-- ===================== AUTH ===================== -->
+  <section class="card" id="auth-card">
+    <h2>Welcome</h2>
+    <p class="sub">Log in to shorten URLs, or register a new account.</p>
+    <form id="auth-form">
+      <label for="username">Username</label>
+      <input type="text" id="username" autocomplete="username" required minlength="3">
+      <label for="password">Password</label>
+      <div class="pw-wrap">
+        <input type="password" id="password" autocomplete="current-password" required minlength="8">
+        <button type="button" class="pw-toggle" id="btn-pw-toggle" aria-label="Show password">Show</button>
+      </div>
+      <p class="hint">At least 8 characters. New here? Just pick a username and password, then hit Register.</p>
+      <div class="row">
+        <button type="submit" class="btn-primary" id="btn-login">Log in</button>
+        <button type="button" class="btn-ghost" id="btn-register">Register</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- ===================== APP ===================== -->
+  <main id="app" class="hidden">
+
+    <section class="card">
+      <h2>Shorten a URL</h2>
+      <p class="sub">Paste a long link and get a short one back.</p>
+      <form id="create-form">
+        <label for="original-url">Long URL</label>
+        <input type="url" id="original-url" placeholder="https://example.com/very/long/path" required>
+        <div class="row">
+          <button type="submit" class="btn-primary" id="btn-create">Shorten</button>
+        </div>
+      </form>
+      <div class="result" id="result">
+        <a id="result-link" target="_blank" rel="noopener"></a>
+        <div class="orig" id="result-orig"></div>
+        <div class="row">
+          <button class="btn-ghost btn-small" id="btn-copy">Copy link</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Your links <span class="count" id="link-count">0</span></h2>
+      <p class="sub">Links you created in this browser session.</p>
+      <ul class="links" id="link-list"></ul>
+      <div class="empty" id="link-empty">Nothing yet — shorten your first URL above.</div>
+
+      <div id="stats-panel">
+        <div class="stat-head">
+          <span class="stat-num" id="stat-clicks">0</span>
+          <span class="stat-label">total clicks on <b id="stat-code"></b></span>
+          <button class="btn-ghost btn-small" id="btn-stat-refresh">Refresh</button>
+        </div>
+        <table id="stat-table">
+          <thead><tr><th>Clicked at</th><th>User agent</th></tr></thead>
+          <tbody id="stat-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <footer>Spring Boot · PostgreSQL · Redis — demo client (vanilla JS, no framework)</footer>
+</div>
+
+<script>
+/* =============================================================
+   Thin demo client for the URL Shortener REST API.
+   - The API is the product; this page is just a viewer for it.
+   - JWT is kept in sessionStorage: survives a refresh, dies with
+     the tab. (Demo trade-off: localStorage would persist longer
+     but widens the XSS blast radius; a cookie would need CSRF.)
+   - There is deliberately NO "list my URLs" endpoint in the API,
+     so the list below is session-local only.
+   ============================================================= */
+
+const $ = (id) => document.getElementById(id);
+const msgEl = $('msg');
+let msgTimer = null;
+
+function hideMsg() { msgEl.className = ''; }
+
+function showMsg(text, kind) {
+  $('msg-text').textContent = text;       // text lives in its own span so the
+  msgEl.className = kind;                  // close button (a sibling) survives. 'ok' | 'err'
+  clearTimeout(msgTimer);
+  // Errors linger longer than confirmations — they're the ones worth reading.
+  msgTimer = setTimeout(hideMsg, kind === 'ok' ? 4000 : 10000);
+}
+
+/* Button loading state: remember the label, show a busy label, restore on idle. */
+function busy(btn, label) { btn.dataset.label = btn.textContent; btn.disabled = true; if (label) btn.textContent = label; }
+function idle(btn) { btn.disabled = false; if (btn.dataset.label) btn.textContent = btn.dataset.label; }
+
+$('msg-close').addEventListener('click', hideMsg);
+
+/* Copy to clipboard with inline button feedback. navigator.clipboard needs a
+   secure context (https or localhost); fall back to a hidden textarea otherwise
+   so copy still works when the demo is served over plain http by IP. */
+async function copyText(text, btn) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+    }
+    if (btn) {
+      const prev = btn.textContent;
+      btn.textContent = 'Copied!';
+      setTimeout(() => { btn.textContent = prev; }, 1200);
+    }
+  } catch (_) { showMsg('Could not copy — select the link and copy manually.', 'err'); }
+}
+
+/* ---------- tiny API helper: adds JSON + Bearer headers ---------- */
+async function api(path, options = {}) {
+  const headers = { ...(options.headers || {}) };
+  if (options.body) headers['Content-Type'] = 'application/json';
+  const token = sessionStorage.getItem('jwt');
+  if (token) headers['Authorization'] = 'Bearer ' + token;
+
+  const res = await fetch(path, { ...options, headers });
+  if (res.ok) {
+    return res.status === 204 ? null : res.json().catch(() => null);
+  }
+
+  /* Error path: the API returns ProblemDetail (or servlet error JSON). */
+  let detail = res.statusText;
+  try {
+    const body = await res.json();
+    detail = body.detail || body.error || body.message || detail;
+  } catch (_) { /* non-JSON error body */ }
+
+  if (res.status === 401 && sessionStorage.getItem('jwt')) {
+    // Token expired or invalid -> drop back to the login screen.
+    logout(true);
+    throw new Error('Session expired — please log in again.');
+  }
+  if (res.status === 429) {
+    const retry = res.headers.get('Retry-After');
+    detail += retry ? ` Try again in ~${Math.ceil(retry / 60)} min.` : '';
+  }
+  throw new Error(detail);
+}
+
+/* ---------- session-local link list (keyed per user) ---------- */
+function linksKey() { return 'links:' + sessionStorage.getItem('user'); }
+function getLinks() { return JSON.parse(sessionStorage.getItem(linksKey()) || '[]'); }
+function saveLinks(links) { sessionStorage.setItem(linksKey(), JSON.stringify(links)); }
+
+function renderLinks() {
+  const links = getLinks();
+  const list = $('link-list');
+  list.innerHTML = '';
+  $('link-empty').style.display = links.length ? 'none' : 'block';
+  const count = $('link-count');
+  count.textContent = links.length;
+  count.style.display = links.length ? 'inline-block' : 'none';
+
+  for (const link of links) {
+    const li = document.createElement('li');
+
+    const main = document.createElement('div');
+    main.className = 'link-main';
+    const a = document.createElement('a');
+    a.href = link.shortUrl; a.target = '_blank'; a.rel = 'noopener';
+    a.textContent = link.shortUrl;
+    const orig = document.createElement('div');
+    orig.className = 'orig';
+    orig.textContent = link.originalUrl;
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.textContent = 'created ' + new Date(link.createdAt).toLocaleString();
+    main.append(a, orig, meta);
+
+    const copyBtn = document.createElement('button');
+    copyBtn.className = 'btn-ghost btn-small';
+    copyBtn.textContent = 'Copy';
+    copyBtn.onclick = () => copyText(link.shortUrl, copyBtn);
+
+    const statsBtn = document.createElement('button');
+    statsBtn.className = 'btn-ghost btn-small';
+    statsBtn.textContent = 'Stats';
+    statsBtn.onclick = () => loadStats(link.shortCode);
+
+    const delBtn = document.createElement('button');
+    delBtn.className = 'btn-danger btn-small';
+    delBtn.textContent = 'Delete';
+    delBtn.onclick = () => deleteLink(link.shortCode);
+
+    li.append(main, copyBtn, statsBtn, delBtn);
+    list.appendChild(li);
+  }
+}
+
+/* ---------- auth ---------- */
+async function login(username, password) {
+  const data = await api('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password }),
+  });
+  sessionStorage.setItem('jwt', data.token);
+  sessionStorage.setItem('user', username);
+  enterApp(username);
+}
+
+function logout(silent) {
+  sessionStorage.removeItem('jwt');
+  sessionStorage.removeItem('user');
+  $('app').classList.add('hidden');
+  $('whoami').classList.add('hidden');
+  $('auth-card').classList.remove('hidden');
+  $('result').style.display = 'none';
+  $('stats-panel').style.display = 'none';
+  if (!silent) showMsg('Logged out.', 'ok');
+}
+
+function enterApp(username) {
+  $('auth-card').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  $('whoami').classList.remove('hidden');
+  $('whoami-name').textContent = username;
+  renderLinks();
+  $('original-url').focus();      // land the cursor where the user acts next
+}
+
+/* Show/hide the password so users can check what they typed. */
+$('btn-pw-toggle').addEventListener('click', () => {
+  const pw = $('password');
+  const show = pw.type === 'password';
+  pw.type = show ? 'text' : 'password';
+  $('btn-pw-toggle').textContent = show ? 'Hide' : 'Show';
+});
+
+$('auth-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('btn-login'); busy(btn, 'Logging in…');
+  try {
+    await login($('username').value.trim(), $('password').value);
+    showMsg('Logged in.', 'ok');
+  } catch (err) { showMsg(err.message, 'err'); }
+  finally { idle(btn); }
+});
+
+$('btn-register').addEventListener('click', async () => {
+  const username = $('username').value.trim();
+  const password = $('password').value;
+  if (!$('auth-form').reportValidity()) return;
+  const btn = $('btn-register'); busy(btn, 'Creating…');
+  try {
+    /* Register returns 201 with no token by design; the client then
+       logs in as a convenience so the user lands straight in the app. */
+    await api('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    });
+    await login(username, password);
+    showMsg('Account created — you are logged in.', 'ok');
+  } catch (err) { showMsg(err.message, 'err'); }
+  finally { idle(btn); }
+});
+
+$('btn-logout').addEventListener('click', () => logout(false));
+
+/* ---------- create short URL ---------- */
+$('create-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('btn-create'); busy(btn, 'Shortening…');
+  try {
+    const data = await api('/api/urls', {
+      method: 'POST',
+      body: JSON.stringify({ originalUrl: $('original-url').value.trim() }),
+    });
+    $('result').style.display = 'block';
+    $('result-link').textContent = data.shortUrl;
+    $('result-link').href = data.shortUrl;
+    $('result-orig').textContent = data.originalUrl;
+
+    const links = getLinks();
+    links.unshift(data);
+    saveLinks(links);
+    renderLinks();
+    $('original-url').value = '';
+    $('original-url').focus();
+    showMsg('Short URL created.', 'ok');
+  } catch (err) { showMsg(err.message, 'err'); }
+  finally { idle(btn); }
+});
+
+$('btn-copy').addEventListener('click', () => copyText($('result-link').textContent, $('btn-copy')));
+
+/* ---------- stats + delete ---------- */
+let currentStatsCode = null;
+
+async function loadStats(shortCode) {
+  currentStatsCode = shortCode;
+  try {
+    const data = await api(`/api/urls/${shortCode}/stats`);
+    $('stats-panel').style.display = 'block';
+    $('stat-clicks').textContent = data.totalClicks;
+    $('stat-code').textContent = data.shortCode;
+    const rows = $('stat-rows');
+    rows.innerHTML = '';
+    if (!data.recentClicks.length) {
+      rows.innerHTML = '<tr><td colspan="2">No clicks yet — open the short link!</td></tr>';
+    }
+    for (const click of data.recentClicks) {
+      const tr = document.createElement('tr');
+      const when = document.createElement('td');
+      when.textContent = new Date(click.clickedAt).toLocaleString();
+      const ua = document.createElement('td');
+      ua.className = 'ua';
+      ua.textContent = click.userAgent || '—';
+      tr.append(when, ua);
+      rows.appendChild(tr);
+    }
+  } catch (err) { showMsg(err.message, 'err'); }
+}
+
+async function deleteLink(shortCode) {
+  if (!confirm(`Delete ${shortCode}? The short link will stop working.`)) return;
+  try {
+    await api(`/api/urls/${shortCode}`, { method: 'DELETE' });
+    saveLinks(getLinks().filter((l) => l.shortCode !== shortCode));
+    renderLinks();
+    $('stats-panel').style.display = 'none';
+    showMsg('Deleted (and evicted from the Redis cache).', 'ok');
+  } catch (err) { showMsg(err.message, 'err'); }
+}
+
+$('btn-stat-refresh').addEventListener('click', () => {
+  if (currentStatsCode) loadStats(currentStatsCode);
+});
+
+/* ---------- live health badge ----------
+   Polls the public /actuator/health endpoint. When Redis is stopped the
+   overall status goes 503/DOWN but redirects keep working from Postgres —
+   this badge makes that graceful degradation visible in a demo. */
+async function refreshHealth() {
+  const el = $('health');
+  try {
+    const res = await fetch('/actuator/health');   // 503 still carries a JSON body
+    const data = await res.json();
+    const parts = data.components
+      ? [['Postgres', data.components.db], ['Redis', data.components.redis]]
+      : [['API', { status: data.status }]];        // prod hides details for anonymous callers
+    el.innerHTML = '';
+    for (const [name, comp] of parts) {
+      const pill = document.createElement('span');
+      pill.className = 'pill';
+      const dot = document.createElement('span');
+      dot.className = 'dot ' + (comp && comp.status === 'UP' ? 'up' : 'down');
+      pill.append(dot, document.createTextNode(name));
+      el.appendChild(pill);
+    }
+  } catch (_) {
+    el.innerHTML = '<span class="pill"><span class="dot down"></span>API unreachable</span>';
+  }
+}
+refreshHealth();
+setInterval(refreshHealth, 10000);
+
+/* ---------- dark mode (persisted; defaults to OS preference) ---------- */
+function applyTheme(theme) {
+  document.body.classList.toggle('dark', theme === 'dark');
+  $('btn-theme').textContent = theme === 'dark' ? '☀️' : '🌙';
+  localStorage.setItem('theme', theme);
+}
+applyTheme(localStorage.getItem('theme') ||
+  (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+$('btn-theme').addEventListener('click', () =>
+  applyTheme(document.body.classList.contains('dark') ? 'light' : 'dark'));
+
+/* ---------- boot: restore session on refresh ---------- */
+(async () => {
+  if (!sessionStorage.getItem('jwt')) { $('username').focus(); return; }
+  try {
+    const me = await api('/api/me');       // validates the stored token
+    enterApp(me.username);
+  } catch (_) { $('username').focus(); /* stale token: stay on login screen */ }
+})();
+</script>
+</body>
+</html>
