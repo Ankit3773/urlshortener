@@ -12,6 +12,9 @@ target/
 # OS
 .DS_Store
 
+# Editor / local tooling config — not part of the project
+.claude/
+
 # Local secrets / env overrides (never commit credentials)
 *.env
 application-local.yml
@@ -26,3 +29,4 @@ id_ed25519
 INTERVIEW_CHEATSHEET.*
 INTERVIEW_PREP.*
 INTERVIEW_PRACTICE_50Q.*
+README_INTERVIEW_PREP.md
