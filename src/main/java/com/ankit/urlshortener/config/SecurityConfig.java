@@ -34,6 +34,10 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/auth/**").permitAll()   // register + login are public
                         .requestMatchers("/actuator/health").permitAll()
+                        // Frontend entry points: root and the /app paths redirect to
+                        // /app/index.html (see RootRedirectController). Public so the demo
+                        // client loads without a token, same as the static assets below.
+                        .requestMatchers(HttpMethod.GET, "/", "/app", "/app/").permitAll()
                         // Static demo client (single HTML file). Served under /app/ so it
                         // can never collide with the single-segment /{shortCode} matcher.
                         .requestMatchers(HttpMethod.GET, "/app/**").permitAll()
