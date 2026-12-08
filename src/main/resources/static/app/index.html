@@ -3,209 +3,308 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>URL Shortener</title>
+<meta name="color-scheme" content="light dark">
+<title>Shorten · URL Shortener</title>
 <style>
-  /* ---------- Design tokens ---------- */
+  /* =========================================================================
+     Design tokens. Every colour is a CSS variable so switching theme is just a
+     matter of overriding the variables under body.dark — no per-element rules.
+     ========================================================================= */
   :root {
-    --bg: #f4f5fb;
-    --card: #ffffff;
-    --ink: #1f2333;
-    --muted: #6b7080;
-    --line: #e4e6ef;
-    --accent: #4f46e5;
-    --accent-dark: #4338ca;
-    --accent-soft: #eef0ff;
-    --ok: #15803d;
-    --ok-soft: #ecfdf3;
-    --err: #b91c1c;
-    --err-soft: #fef2f2;
-    --radius: 12px;
+    --bg:          #f5f6f9;
+    --card:        #ffffff;
+    --ink:         #0b0d13;   /* near-black primary text */
+    --ink-soft:    #3b3f4a;
+    --muted:       #71757f;
+    --line:        #e7e8ee;   /* hairline borders */
+    --line-strong: #d9dbe4;
+    --accent:      #4f46e5;
+    --accent-2:    #7c6cf6;   /* gradient partner for the wordmark/CTA */
+    --accent-ink:  #4338ca;   /* accent text on a soft background */
+    --accent-soft: #eef0fe;
+    --ok:          #0f7a3d;
+    --ok-soft:     #e9faf0;
+    --ok-line:     #bfe8cd;
+    --err:         #c42b2b;
+    --err-soft:    #fdeeee;
+    --err-line:    #f3cccc;
+    --ring:        rgba(79, 70, 229, .32);
+    --shadow:      0 1px 2px rgba(16, 18, 33, .05), 0 10px 28px -14px rgba(16, 18, 33, .18);
+    --shadow-sm:   0 1px 2px rgba(16, 18, 33, .06);
+    --radius:      14px;
+    --radius-sm:   10px;
   }
-  /* Dark theme: every color above is a variable, so overriding the
-     variables under body.dark re-skins the whole page. */
   body.dark {
-    --bg: #10142a;
-    --card: #181d38;
-    --ink: #e7e9f5;
-    --muted: #9aa2ba;
-    --line: #2b3154;
-    --accent: #6d78f6;
-    --accent-dark: #a5b4fc;
-    --accent-soft: #232a52;
-    --ok: #4ade80;
-    --ok-soft: #12291c;
-    --err: #f87171;
-    --err-soft: #2f1616;
+    --bg:          #0a0c12;
+    --card:        #12151f;
+    --ink:         #eef0f7;
+    --ink-soft:    #c3c7d4;
+    --muted:       #929ab0;
+    --line:        #222634;
+    --line-strong: #2d3243;
+    --accent:      #7c83f8;
+    --accent-2:    #a78bfa;
+    --accent-ink:  #c7cbff;
+    --accent-soft: #1b1f34;
+    --ok:          #4ade80;
+    --ok-soft:     #102518;
+    --ok-line:     #1f4a30;
+    --err:         #f87171;
+    --err-soft:    #2a1618;
+    --err-line:    #5a2a2a;
+    --ring:        rgba(124, 131, 248, .40);
+    --shadow:      0 1px 2px rgba(0, 0, 0, .4), 0 16px 36px -18px rgba(0, 0, 0, .75);
+    --shadow-sm:   0 1px 2px rgba(0, 0, 0, .4);
   }
-  body.dark .btn-primary { color: #fff; }
-  body.dark .btn-primary:hover:not(:disabled) { background: #8891f8; }
-  body.dark .result { border-color: #3a4170; }
-  body.dark .btn-danger { border-color: #5c2b2b; }
-  body.dark #msg.ok { border-color: #1f4d31; }
-  body.dark #msg.err { border-color: #5c2b2b; }
+
   * { box-sizing: border-box; margin: 0; padding: 0; }
+
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     background: var(--bg);
     color: var(--ink);
     min-height: 100vh;
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    transition: background .25s ease, color .25s ease;
+  }
+  /* A whisper of accent light behind the header — premium depth, not a loud gradient. */
+  body::before {
+    content: ""; position: fixed; inset: 0 0 auto 0; height: 340px; pointer-events: none;
+    background: radial-gradient(60% 100% at 50% 0%, var(--accent-soft) 0%, transparent 70%);
+    opacity: .7; z-index: 0;
   }
 
   /* ---------- Layout ---------- */
-  .wrap { max-width: 720px; margin: 0 auto; padding: 24px 16px 64px; }
-  header {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 8px 0 20px;
-  }
-  .logo { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; }
-  .logo .badge {
-    background: var(--accent); color: #fff; border-radius: 8px;
-    padding: 4px 8px; font-size: 14px;
-  }
-  .whoami { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--muted); }
-  .whoami b { color: var(--ink); }
-  .head-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+  .wrap { position: relative; z-index: 1; max-width: 680px; margin: 0 auto; padding: 22px 20px 72px; }
 
-  /* ---------- live health pills ---------- */
+  header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 0 14px; }
+  .brand { display: flex; align-items: center; gap: 11px; }
+  .mark {
+    width: 34px; height: 34px; border-radius: 9px; flex: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    display: grid; place-items: center; color: #fff;
+    box-shadow: 0 6px 16px -6px var(--ring), inset 0 1px 0 rgba(255, 255, 255, .25);
+  }
+  .mark svg { width: 18px; height: 18px; }
+  .brand .name { font-size: 17px; font-weight: 700; letter-spacing: -.02em; }
+  .brand .name span { color: var(--muted); font-weight: 600; }
+
+  .head-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .whoami { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--muted); }
+  .whoami b { color: var(--ink); font-weight: 600; }
+
+  /* ---------- Hero ---------- */
+  .hero { padding: 10px 2px 22px; }
+  .hero .kicker {
+    display: inline-block; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
+    color: var(--accent-ink); background: var(--accent-soft); border-radius: 999px; padding: 4px 11px; margin-bottom: 12px;
+  }
+  .hero h1 { font-size: 30px; line-height: 1.12; letter-spacing: -.03em; font-weight: 800; }
+  .hero p { margin-top: 9px; color: var(--muted); font-size: 15px; max-width: 46ch; }
+
+  /* ---------- Live health pills ---------- */
   .health { display: flex; gap: 6px; }
   .pill {
-    display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px;
-    color: var(--muted); border: 1px solid var(--line); border-radius: 999px;
-    padding: 3px 9px; background: var(--card);
+    display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 500;
+    color: var(--ink-soft); border: 1px solid var(--line); border-radius: 999px;
+    padding: 4px 10px; background: var(--card); box-shadow: var(--shadow-sm);
   }
-  .dot { width: 7px; height: 7px; border-radius: 50%; background: #9ca3af; }
-  .dot.up { background: #22c55e; }
-  .dot.down { background: #ef4444; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); box-shadow: 0 0 0 0 transparent; }
+  .dot.up { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, .18); }
+  .dot.down { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, .18); }
 
+  /* ---------- Cards ---------- */
   .card {
     background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
-    padding: 22px; margin-bottom: 18px; box-shadow: 0 1px 2px rgba(20, 24, 40, .04);
+    padding: 24px; margin-bottom: 16px; box-shadow: var(--shadow);
+    animation: rise .4s cubic-bezier(.2, .7, .2, 1) both;
   }
-  .card h2 { font-size: 16px; margin-bottom: 4px; }
-  .card .sub { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .card-head { margin-bottom: 18px; }
+  .card h2 { font-size: 16px; font-weight: 700; letter-spacing: -.01em; display: flex; align-items: center; }
+  .card .sub { font-size: 13.5px; color: var(--muted); margin-top: 3px; }
 
   /* ---------- Forms ---------- */
-  label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 6px; }
+  label { display: block; font-size: 13px; font-weight: 600; color: var(--ink-soft); margin: 14px 0 7px; }
   input[type=text], input[type=password], input[type=url] {
-    width: 100%; padding: 10px 12px; font-size: 15px;
-    border: 1px solid var(--line); border-radius: 8px; outline: none;
-    background: var(--card); color: var(--ink);   /* follows the theme */
-    transition: border-color .15s;
+    width: 100%; height: 46px; padding: 0 13px; font: inherit; font-size: 15px;
+    border: 1px solid var(--line-strong); border-radius: var(--radius-sm); outline: none;
+    background: var(--card); color: var(--ink);
+    transition: border-color .15s ease, box-shadow .15s ease;
   }
-  input:focus { border-color: var(--accent); }
-  .row { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
-  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  input::placeholder { color: var(--muted); opacity: .7; }
+  input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px var(--ring); }
+  .row { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+  .hint { font-size: 12.5px; color: var(--muted); margin-top: 8px; }
 
   /* Password field with an inline show/hide toggle. */
   .pw-wrap { position: relative; }
-  .pw-wrap input { padding-right: 62px; }
+  .pw-wrap input { padding-right: 64px; }
   .pw-toggle {
-    position: absolute; right: 5px; top: 5px;
+    position: absolute; right: 6px; top: 6px; height: 34px;
     background: transparent; border: none; color: var(--muted);
-    font-size: 12px; font-weight: 600; padding: 6px 8px; cursor: pointer; width: auto;
+    font-size: 12.5px; font-weight: 600; padding: 0 10px; cursor: pointer; width: auto; border-radius: 7px;
   }
-  .pw-toggle:hover { color: var(--accent); }
+  .pw-toggle:hover { color: var(--accent); background: var(--accent-soft); }
 
-  /* Small count badge next to a heading. */
+  /* Count badge next to a heading. */
   .count {
-    display: none; background: var(--accent-soft); color: var(--accent-dark);
-    font-size: 12px; font-weight: 700; border-radius: 999px; padding: 1px 9px; margin-left: 6px;
+    display: none; background: var(--accent-soft); color: var(--accent-ink);
+    font-size: 12px; font-weight: 700; border-radius: 999px; padding: 2px 9px; margin-left: 9px;
   }
 
+  /* ---------- Buttons ---------- */
   button {
-    padding: 10px 16px; font-size: 14px; font-weight: 600; border-radius: 8px;
-    border: 1px solid transparent; cursor: pointer; transition: background .15s;
+    font: inherit; padding: 11px 17px; font-size: 14px; font-weight: 600; border-radius: var(--radius-sm);
+    border: 1px solid transparent; cursor: pointer; letter-spacing: -.01em;
+    transition: background .15s ease, border-color .15s ease, transform .06s ease, box-shadow .15s ease;
   }
+  button:active:not(:disabled) { transform: translateY(1px); }
   button:disabled { opacity: .55; cursor: wait; }
-  .btn-primary { background: var(--accent); color: #fff; }
-  .btn-primary:hover:not(:disabled) { background: var(--accent-dark); }
-  .btn-ghost { background: transparent; color: var(--accent); border-color: var(--accent); }
-  .btn-ghost:hover:not(:disabled) { background: var(--accent-soft); }
-  .btn-small { padding: 6px 10px; font-size: 12.5px; }
-  .btn-danger { background: transparent; color: var(--err); border-color: #f3c4c4; }
+  button:focus-visible { outline: none; box-shadow: 0 0 0 4px var(--ring); }
+  .btn-primary {
+    background: var(--accent); color: #fff;
+    box-shadow: 0 6px 16px -8px var(--ring), inset 0 1px 0 rgba(255, 255, 255, .18);
+  }
+  .btn-primary:hover:not(:disabled) { background: var(--accent-ink); }
+  body.dark .btn-primary { color: #0a0c12; }
+  body.dark .btn-primary:hover:not(:disabled) { background: var(--accent-2); }
+  .btn-ghost { background: var(--card); color: var(--ink-soft); border-color: var(--line-strong); }
+  .btn-ghost:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .btn-small { padding: 7px 11px; font-size: 12.5px; }
+  .btn-danger { background: var(--card); color: var(--err); border-color: var(--err-line); }
   .btn-danger:hover:not(:disabled) { background: var(--err-soft); }
 
   /* ---------- Message bar ---------- */
   #msg {
-    display: none; position: relative; padding: 11px 36px 11px 14px; border-radius: 8px;
-    font-size: 14px; margin-bottom: 18px; border: 1px solid transparent;
+    display: none; position: relative; padding: 12px 40px 12px 15px; border-radius: var(--radius-sm);
+    font-size: 14px; font-weight: 500; margin-bottom: 18px; border: 1px solid transparent; box-shadow: var(--shadow-sm);
+    animation: rise .25s ease both;
   }
-  #msg.ok  { display: block; background: var(--ok-soft); color: var(--ok);  border-color: #bbe5c8; }
-  #msg.err { display: block; background: var(--err-soft); color: var(--err); border-color: #f3c4c4; }
+  #msg.ok  { display: block; background: var(--ok-soft);  color: var(--ok);  border-color: var(--ok-line); }
+  #msg.err { display: block; background: var(--err-soft); color: var(--err); border-color: var(--err-line); }
   #msg-close {
     position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
     background: transparent; border: none; color: inherit; font-size: 18px;
-    line-height: 1; padding: 2px 6px; cursor: pointer; opacity: .55; width: auto;
+    line-height: 1; padding: 4px 7px; cursor: pointer; opacity: .55; width: auto;
   }
   #msg-close:hover { opacity: 1; }
 
-  /* ---------- Result / link list ---------- */
+  /* ---------- Result / short link ---------- */
   .result {
-    display: none; margin-top: 16px; padding: 14px; border-radius: 8px;
-    background: var(--accent-soft); border: 1px solid #d9dcff;
+    display: none; margin-top: 18px; padding: 16px 18px; border-radius: var(--radius-sm);
+    background: var(--accent-soft); border: 1px solid transparent;
   }
-  .result a { color: var(--accent-dark); font-weight: 700; font-size: 16px; text-decoration: none; word-break: break-all; }
+  body:not(.dark) .result { border-color: #dcdcfb; }
+  body.dark .result { border-color: #2c3160; }
+  .result .result-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .result a { color: var(--accent-ink); font-weight: 700; font-size: 17px; letter-spacing: -.01em; text-decoration: none; word-break: break-all; flex: 1; min-width: 180px; }
   .result a:hover { text-decoration: underline; }
-  .result .orig { font-size: 12.5px; color: var(--muted); margin-top: 4px; word-break: break-all; }
+  .result .orig { font-size: 12.5px; color: var(--muted); margin-top: 7px; word-break: break-all; }
 
+  /* ---------- Link list ---------- */
   ul.links { list-style: none; }
   ul.links li {
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
-    padding: 12px 0; border-bottom: 1px solid var(--line);
+    padding: 14px 0; border-bottom: 1px solid var(--line);
   }
-  ul.links li:last-child { border-bottom: none; }
+  ul.links li:first-child { padding-top: 4px; }
+  ul.links li:last-child { border-bottom: none; padding-bottom: 2px; }
   .link-main { flex: 1; min-width: 220px; }
-  .link-main a { color: var(--accent-dark); font-weight: 600; text-decoration: none; }
-  .link-main a:hover { text-decoration: underline; }
-  .link-main .orig { font-size: 12px; color: var(--muted); word-break: break-all; margin-top: 2px; }
-  .link-main .meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
-  .empty { color: var(--muted); font-size: 14px; padding: 6px 0; }
+  .link-main a { color: var(--ink); font-weight: 600; text-decoration: none; word-break: break-all; }
+  .link-main a:hover { color: var(--accent); text-decoration: underline; }
+  .link-main .orig { font-size: 12.5px; color: var(--muted); word-break: break-all; margin-top: 3px; }
+  .link-main .meta { font-size: 11.5px; color: var(--muted); margin-top: 3px; }
+  .empty {
+    color: var(--muted); font-size: 14px; text-align: center; padding: 26px 10px;
+    border: 1px dashed var(--line-strong); border-radius: var(--radius-sm);
+  }
 
   /* ---------- Stats panel ---------- */
-  #stats-panel { display: none; margin-top: 16px; }
-  .stat-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
-  #btn-stat-refresh { margin-left: auto; }
-  .stat-num { font-size: 32px; font-weight: 800; color: var(--accent-dark); }
+  #stats-panel { display: none; margin-top: 20px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .stat-tile {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-sm);
+    padding: 14px 16px; margin-bottom: 14px;
+  }
+  .stat-num { font-size: 34px; font-weight: 800; letter-spacing: -.03em; line-height: 1; color: var(--accent-ink); }
   .stat-label { font-size: 13px; color: var(--muted); }
+  .stat-label b { color: var(--ink); font-weight: 700; }
+  #btn-stat-refresh { margin-left: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
-  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tbody tr:last-child td { border-bottom: none; }
+  th { color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; }
   td.ua { color: var(--muted); word-break: break-all; }
 
+  /* ---------- Theme toggle ---------- */
+  #btn-theme { width: 38px; height: 38px; padding: 0; display: grid; place-items: center; font-size: 15px; }
+
   .hidden { display: none !important; }
-  footer { text-align: center; font-size: 12px; color: var(--muted); margin-top: 28px; }
+  footer { text-align: center; font-size: 12px; color: var(--muted); margin-top: 32px; line-height: 1.7; }
+  footer .tags { opacity: .85; }
+
+  @media (max-width: 480px) {
+    .hero h1 { font-size: 25px; }
+    .card { padding: 20px; }
+  }
+  /* Respect users who ask the OS to reduce motion. */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
 
   <header>
-    <div class="logo"><span class="badge">URL</span> Shortener</div>
+    <div class="brand">
+      <span class="mark" aria-hidden="true">
+        <!-- simple link glyph -->
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M9 15l6-6"/>
+          <path d="M11 6l1-1a4 4 0 0 1 6 6l-1 1"/>
+          <path d="M13 18l-1 1a4 4 0 0 1-6-6l1-1"/>
+        </svg>
+      </span>
+      <span class="name">Shorten <span>· URL Shortener</span></span>
+    </div>
     <div class="head-right">
       <div class="health" id="health" title="Live from /actuator/health"></div>
-      <button class="btn-ghost btn-small" id="btn-theme" title="Toggle dark mode">🌙</button>
+      <button class="btn-ghost btn-small" id="btn-theme" title="Toggle dark mode" aria-label="Toggle dark mode">🌙</button>
       <div class="whoami hidden" id="whoami">
-        Signed in as <b id="whoami-name"></b>
+        <span>Signed in as <b id="whoami-name"></b></span>
         <button class="btn-ghost btn-small" id="btn-logout">Log out</button>
       </div>
     </div>
   </header>
 
-  <div id="msg"><span id="msg-text"></span><button id="msg-close" title="Dismiss" aria-label="Dismiss">&times;</button></div>
+  <section class="hero">
+    <span class="kicker">Spring Boot · PostgreSQL · Redis</span>
+    <h1>Short links, measured.</h1>
+    <p>Turn long URLs into clean short links, then watch the clicks roll in — cached in Redis, counted in the background, all from one REST API.</p>
+  </section>
+
+  <div id="msg" role="alert" aria-live="assertive"><span id="msg-text"></span><button id="msg-close" title="Dismiss" aria-label="Dismiss">&times;</button></div>
 
   <!-- ===================== AUTH ===================== -->
   <section class="card" id="auth-card">
-    <h2>Welcome</h2>
-    <p class="sub">Log in to shorten URLs, or register a new account.</p>
+    <div class="card-head">
+      <h2>Welcome</h2>
+      <p class="sub">Log in to shorten URLs, or register a new account.</p>
+    </div>
     <form id="auth-form">
       <label for="username">Username</label>
-      <input type="text" id="username" autocomplete="username" required minlength="3">
+      <input type="text" id="username" autocomplete="username" required minlength="3" placeholder="yourname">
       <label for="password">Password</label>
       <div class="pw-wrap">
-        <input type="password" id="password" autocomplete="current-password" required minlength="8">
+        <input type="password" id="password" autocomplete="current-password" required minlength="8" placeholder="••••••••">
         <button type="button" class="pw-toggle" id="btn-pw-toggle" aria-label="Show password">Show</button>
       </div>
-      <p class="hint">At least 8 characters. New here? Just pick a username and password, then hit Register.</p>
+      <p class="hint">At least 8 characters. New here? Pick a username and password, then hit Register.</p>
       <div class="row">
         <button type="submit" class="btn-primary" id="btn-login">Log in</button>
         <button type="button" class="btn-ghost" id="btn-register">Register</button>
@@ -217,32 +316,36 @@
   <main id="app" class="hidden">
 
     <section class="card">
-      <h2>Shorten a URL</h2>
-      <p class="sub">Paste a long link and get a short one back.</p>
+      <div class="card-head">
+        <h2>Shorten a URL</h2>
+        <p class="sub">Paste a long link and get a short one back.</p>
+      </div>
       <form id="create-form">
         <label for="original-url">Long URL</label>
         <input type="url" id="original-url" placeholder="https://example.com/very/long/path" required>
         <div class="row">
-          <button type="submit" class="btn-primary" id="btn-create">Shorten</button>
+          <button type="submit" class="btn-primary" id="btn-create">Shorten link</button>
         </div>
       </form>
       <div class="result" id="result">
-        <a id="result-link" target="_blank" rel="noopener"></a>
-        <div class="orig" id="result-orig"></div>
-        <div class="row">
-          <button class="btn-ghost btn-small" id="btn-copy">Copy link</button>
+        <div class="result-top">
+          <a id="result-link" target="_blank" rel="noopener"></a>
+          <button class="btn-ghost btn-small" id="btn-copy">Copy</button>
         </div>
+        <div class="orig" id="result-orig"></div>
       </div>
     </section>
 
     <section class="card">
-      <h2>Your links <span class="count" id="link-count">0</span></h2>
-      <p class="sub">Links you created in this browser session.</p>
+      <div class="card-head">
+        <h2>Your links <span class="count" id="link-count">0</span></h2>
+        <p class="sub">Links you created in this browser session.</p>
+      </div>
       <ul class="links" id="link-list"></ul>
       <div class="empty" id="link-empty">Nothing yet — shorten your first URL above.</div>
 
       <div id="stats-panel">
-        <div class="stat-head">
+        <div class="stat-tile">
           <span class="stat-num" id="stat-clicks">0</span>
           <span class="stat-label">total clicks on <b id="stat-code"></b></span>
           <button class="btn-ghost btn-small" id="btn-stat-refresh">Refresh</button>
@@ -256,7 +359,10 @@
 
   </main>
 
-  <footer>Spring Boot · PostgreSQL · Redis — demo client (vanilla JS, no framework)</footer>
+  <footer>
+    <div class="tags">Vanilla JS · no framework · no build step</div>
+    <div>The API is the product — this page is a thin client for it.</div>
+  </footer>
 </div>
 
 <script>
